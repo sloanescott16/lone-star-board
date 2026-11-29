@@ -4039,7 +4039,13 @@ async function loadRanks() {
   S.ranks = mapRanks(poll?.ranks);
   // v121: the College Football Playoff committee's Top 25, from the same ESPN rankings feed. It is refetched with the
   // poll every 30 minutes, so each Tuesday release and the final selection day set show up with no change to the page.
-  const cfp = all.find(isCfp);
+  // v122: ESPN's default rankings feed carries only the newest week of each poll. Once the AP poll moves on (Sunday), the
+  // committee's Tuesday set drops out of it, so ask for the committee's own week (listed in availableRankings) by number.
+  let cfp = all.find(isCfp);
+  if (!cfp) {
+    const av = (d.availableRankings || []).find(isCfp);
+    if (av && av.week) { try { cfp = ((await getJSON(api("rankings") + "?weeks=" + encodeURIComponent(av.week))).rankings || []).find(isCfp); } catch (e) {} }
+  }
   S.cfp = cfp ? { name: "CFP Rankings", week: cfp.occurrence?.displayValue || "", date: cfp.date || cfp.lastUpdated || "",
     headline: cfp.shortHeadline || cfp.headline || "", rows: mapRanks(cfp.ranks),
     dropped: (cfp.droppedOut || []).map(o => o.team?.shortDisplayName || o.team?.location || o.team?.name || "").filter(Boolean) } : null;
@@ -6486,6 +6492,12 @@ function snLoadStand(y) {
       const d2 = nm => { const s = (e.stats || []).find(x => x.name === nm); return s ? (s.displayValue || "") : ""; };
       out[ab] = { ab, w:g("wins"), l:g("losses"), t:g("ties"), pf:g("pointsFor"), pa:g("pointsAgainst"),
         pct:g("winPercent"), seed:g("playoffSeed"), streak:d2("streak"), home:d2("Home"), road:d2("Road"), div:d2("vs. Div."), clinch:d2("clincher") };   /* v73: clinch letter for the odds column */
+      // v122: ESPN's college standings carry no overall "losses" stat (only conference ones), so Texas Tech read 11-0. The overall
+      // record is in the "overall" stat's text ("11-1"); take wins, losses and ties from it, and the win percent from them.
+      if (!(e.stats || []).some(x => x.name === "losses")) {
+        const m = /^(\d+)-(\d+)(?:-(\d+))?$/.exec(d2("overall").trim());
+        if (m) { const o = out[ab]; o.w = +m[1]; o.l = +m[2]; o.t = +(m[3] || 0); const gp = o.w + o.l + o.t; o.pct = gp ? (o.w + o.t / 2) / gp : 0; }
+      }
     }); (n.children || []).forEach(walk); };
     walk(d);
     SN.stand[y] = out; delete SN.busy[k]; return out;
@@ -6609,7 +6621,8 @@ function snPulse() {
   const ab = snTeam(), y = snY(), r = snRec(ab), gs = snFav() || [], done = gs.filter(x => x.st === 2);
   const byt = SN.byt[y], o = byt?.[ab];
   const cells = [];
-  const games = LG.weeks - 1;
+  // v122: a college team plays 12 or 13 regular season games, not 15; take the count off its own schedule (capped at 13)
+  const games = LG.key === "cfb" && gs.length ? Math.min(gs.length, 13) : LG.weeks - 1;
   const divTeams = LG.key === "nfl" ? (divOf(ab)?.[1] || [ab]) : [];
   const dv = snOrder(divTeams), seed = r.seed || 0;
   const conf = LG.key === "nfl" ? snOrder(snAllTeams().filter(t => snConfOf(t) === snConfOf(ab))) : [];
