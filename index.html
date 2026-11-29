@@ -4027,13 +4027,22 @@ async function loadRanks() {
   if (LG.key !== "cfb" || (S.ranksT && Date.now() - S.ranksT < 1800e3)) return;
   S.ranksT = Date.now();
   const d = await getJSON(api("rankings"));
-  const poll = (d.rankings || []).find(r => /ap top/i.test(r.name || "") || /^ap/i.test(r.shortName || "")) || (d.rankings || [])[0];
-  S.ranks = (poll?.ranks || []).map(r => {
+  const all = d.rankings || [];
+  const isCfp = r => r.type === "cfp" || /playoff|^cfp/i.test((r.name || "") + " " + (r.shortName || ""));   // v121
+  const poll = all.find(r => /ap top/i.test(r.name || "") || /^ap/i.test(r.shortName || "")) || all.find(r => !isCfp(r));
+  const mapRanks = list => (list || []).map(r => {
     const t = r.team || {};
     if (t.abbreviation && !CT[t.abbreviation]) learnTeam({ abbreviation: t.abbreviation, shortDisplayName: t.shortDisplayName || t.location || t.name, name: t.nickname || t.name, color: t.color, alternateColor: t.alternateColor, logo: t.logo, logos: t.logos });
     return { rank: r.current, ab: t.abbreviation || "", name: t.shortDisplayName || t.location || t.name || "", rec: r.recordSummary || "",
       prev: r.previous ?? null, pts: r.points ?? null, fpv: r.firstPlaceVotes ?? null, trend: r.trend || "" };   // v75
   }).filter(r => r.rank && r.rank <= 25);
+  S.ranks = mapRanks(poll?.ranks);
+  // v121: the College Football Playoff committee's Top 25, from the same ESPN rankings feed. It is refetched with the
+  // poll every 30 minutes, so each Tuesday release and the final selection day set show up with no change to the page.
+  const cfp = all.find(isCfp);
+  S.cfp = cfp ? { name: "CFP Rankings", week: cfp.occurrence?.displayValue || "", date: cfp.date || cfp.lastUpdated || "",
+    headline: cfp.shortHeadline || cfp.headline || "", rows: mapRanks(cfp.ranks),
+    dropped: (cfp.droppedOut || []).map(o => o.team?.shortDisplayName || o.team?.location || o.team?.name || "").filter(Boolean) } : null;
   // v75: the poll's own name, week and the also-rans, for the Rankings page
   S.poll = poll ? { name: poll.name || poll.shortName || "AP Top 25",
     week: poll.occurrence?.displayValue || d.latestWeek?.displayValue || (S.week ? "Week " + S.week : ""),
@@ -4124,6 +4133,28 @@ function rkPollCard() {
     `<div class="scroll"><table class="rs"><thead><tr><th style="text-align:left">Team</th><th>Rec</th><th>Pts</th><th title="First-place votes">1st</th><th title="Movement from last week">+/-</th><th>This week</th></tr></thead><tbody>${body}</tbody></table></div>${others}${dropped}`,
     "", esc(o.week || (S.week ? "Week " + S.week : "")));
 }
+// v121: the College Football Playoff committee's Top 25
+function cfpAsOf(iso) {
+  const t = Date.parse(iso || "");
+  if (!t) return "";
+  return fmtCT(t, { weekday: "short", month: "short", day: "numeric", year: "numeric" });
+}
+function rkCfpCard() {
+  const c = S.cfp;
+  if (!c || !c.rows.length) return snCard("CFP Rankings", `<div class="empty">The committee has not released its Top 25 yet.</div>`);
+  const body = c.rows.map(r => {
+    const w = rkWhen(r.ab);
+    return `<tr ${r.ab ? `data-team="${esc(r.ab)}"` : ""} class="${r.ab === CFG.fav ? "fav" : ""}">
+      <td><div class="pl lgo"><span class="rkn">${r.rank}</span>${snImg(r.ab)}<b>${esc(r.name)}</b></div></td>
+      <td>${esc(r.rec)}</td><td>${rkMove(r)}</td>
+      <td class="rk-when${w.live ? " live" : ""}">${esc(w.txt)}</td></tr>`;
+  }).join("");
+  const dropped = c.dropped.length ? `<div class="rk-others"><b>Dropped out:</b> ${c.dropped.map(esc).join(", ")}</div>` : "";
+  const asOf = cfpAsOf(c.date);
+  return snCard("College Football Playoff", `<div class="sn-note" id="cfpAsOf" style="margin:0 0 6px">CFP rankings as of ${esc(asOf || "the latest release")}</div>
+    <div class="scroll"><table class="rs"><thead><tr><th style="text-align:left">Team</th><th>Rec</th><th title="Movement from the committee's last rankings">+/-</th><th>This week</th></tr></thead><tbody>${body}</tbody></table></div>${dropped}`,
+    "", esc(c.week));
+}
 function rkConfCard(c) {
   const ranked = {}; ((S.ranks && S.ranks.length) ? S.ranks : rankedFromBoard()).forEach(r => { if (r.ab) ranked[r.ab] = r.rank; });
   const blocks = c.blocks.map(b => {
@@ -4145,7 +4176,7 @@ function renderRanks() {
   el("#rkWrap").className = "rk-wrap " + v;
   document.querySelectorAll("#rkSeg button").forEach(b => b.classList.toggle("on", b.dataset.rkv === v));
   el("#rkSub").textContent = `${LG.label} · ${S.poll ? S.poll.name : "AP Top 25"} and every FBS conference`;
-  el("#rkPoll").innerHTML = rkPollCard();
+  el("#rkPoll").innerHTML = rkCfpCard() + rkPollCard();   // v121: committee Top 25 above the AP poll
   const cs = S.cstand;
   if (!cs) { el("#rkConf").innerHTML = snCard("Conferences", `<div class="empty">Loading the conference standings</div>`); return; }
   const seen = {}, order = RK_ORDER.filter(id => cs[id]).concat(Object.keys(cs).filter(id => !RK_ORDER.includes(id)));
