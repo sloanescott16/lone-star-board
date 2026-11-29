@@ -4175,7 +4175,7 @@ function renderRanks() {
   const v = ["both", "ap", "conf"].includes(S.rkv) ? S.rkv : "both";
   el("#rkWrap").className = "rk-wrap " + v;
   document.querySelectorAll("#rkSeg button").forEach(b => b.classList.toggle("on", b.dataset.rkv === v));
-  el("#rkSub").textContent = `${LG.label} · ${S.poll ? S.poll.name : "AP Top 25"} and every FBS conference`;
+  el("#rkSub").textContent = `${LG.label} · CFP Top 25, ${S.poll ? S.poll.name : "AP Top 25"} and every FBS conference`;   // v121
   el("#rkPoll").innerHTML = rkCfpCard() + rkPollCard();   // v121: committee Top 25 above the AP poll
   const cs = S.cstand;
   if (!cs) { el("#rkConf").innerHTML = snCard("Conferences", `<div class="empty">Loading the conference standings</div>`); return; }
