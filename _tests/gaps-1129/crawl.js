@@ -38,6 +38,7 @@ const cache = {}, fails = [];
     await page.screenshot({ path: path.join(OUT, `${v}-${W}.png`), fullPage: false });
     console.log(`== ${v} ${W}: ${txt.length} chars`);
   }
+  if (process.env.DBG) console.log("DBG", JSON.stringify(await page.evaluate(process.env.DBG)).slice(0, 1500));
   console.log("ERRORS", JSON.stringify(errs.slice(0, 20))); console.log("FAILS", JSON.stringify([...new Set(fails)].slice(0, 30), null, 0));
   await b.close(); srv.stop(); process.exit(0);
 })().catch(e => { console.error(e); process.exit(1); });
