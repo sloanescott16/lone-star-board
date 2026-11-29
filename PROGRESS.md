@@ -128,3 +128,8 @@ Branch ticker-smooth-5wo, worktree builds/press-box/lsb-tick5wo, from origin/mai
 - Stage 4: _tests/cfp-1129/check.js (bun) serves this worktree, feeds via curl, speech stubbed, headless Chrome with profile in C:\NIGEL-scratch\1129-1026-bec, closed after. Rendered rows equal the ESPN feed rows at 1280 and 390 wide, no page errors. Shots in _tests/cfp-1129/shots (cfp-desktop.png, cfp-phone.png).
 - Self-updating: loadRanks refetches ESPN rankings every 30 minutes while the Saturday board is open and takes whichever committee set ESPN lists, so each Tuesday release and the final selection day set appear with no edit. If ESPN lists none (before the first release or in the off season) the card says the committee has not released yet.
 - Note: dbg.js in _tests/cfp-1129 is a throwaway debug copy of check.js, left in place because deletes are not allowed on this job.
+
+
+## Job 1129-1659-c3r: gap sweep, branch gaps-1129 from origin/main 518e38b (worktree lsb-gaps-1129)
+- 17:0x: crawler _tests/gaps-1129/crawl.js (bun, curl feeds with desktop UA, speech stubbed, profile in C:/NIGEL-scratch/1129-1659-pb). Swept lone-star-board (cfb, nfl), the-crease, the-paint (nba, college), hub (pitch, green, live), diamond.
+- Findings so far: CFP card reads "not released" since AP week 14 posted today (ESPN default feed dropped the committee set, it is still under ?weeks=13); college Season tab shows 11-0 for Texas Tech (really 11-1, standings feed has no losses stat); Pitch shows a dead Portland game 3 as Dallas NEXT.
