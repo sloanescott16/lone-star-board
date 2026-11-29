@@ -4049,6 +4049,12 @@ async function loadRanks() {
   S.cfp = cfp ? { name: "CFP Rankings", week: cfp.occurrence?.displayValue || "", date: cfp.date || cfp.lastUpdated || "",
     headline: cfp.shortHeadline || cfp.headline || "", rows: mapRanks(cfp.ranks),
     dropped: (cfp.droppedOut || []).map(o => o.team?.shortDisplayName || o.team?.location || o.team?.name || "").filter(Boolean) } : null;
+  // v122: the AFCA Coaches Poll sits beside the AP poll in the same feed; a fan expects both
+  const coach = all.find(r => !/fcs|division/i.test((r.name || "") + (r.type || "")) && (r.type === "usa" || /coaches/i.test(r.name || "")));
+  S.coaches = coach && (coach.ranks || []).length ? { rows: mapRanks(coach.ranks), meta: { name: coach.name || "AFCA Coaches Poll",
+    week: coach.occurrence?.displayValue || d.latestWeek?.displayValue || "",
+    others: (coach.others || []).map(o => ({ name: o.team?.shortDisplayName || o.team?.location || o.team?.name || "", pts: o.points ?? null })).filter(o => o.name),
+    dropped: (coach.droppedOut || []).map(o => o.team?.shortDisplayName || o.team?.location || o.team?.name || "").filter(Boolean) } } : null;
   // v75: the poll's own name, week and the also-rans, for the Rankings page
   S.poll = poll ? { name: poll.name || poll.shortName || "AP Top 25",
     week: poll.occurrence?.displayValue || d.latestWeek?.displayValue || (S.week ? "Week " + S.week : ""),
@@ -4122,9 +4128,9 @@ function rkMove(r) {
   const d = r.prev - r.rank;
   return d === 0 ? `<i class="mv same">&ndash;</i>` : `<i class="mv ${d > 0 ? "up" : "dn"}">${d > 0 ? "&#9650;" : "&#9660;"}${Math.abs(d)}</i>`;
 }
-function rkPollCard() {
-  const rows = (S.ranks && S.ranks.length) ? S.ranks : rankedFromBoard();
-  if (!rows.length) return snCard("AP Top 25", `<div class="empty">The poll is not in yet.</div>`);
+function rkPollCard(co) {   // v122: co = the AFCA Coaches Poll (S.coaches), same card
+  const rows = co ? co.rows : (S.ranks && S.ranks.length) ? S.ranks : rankedFromBoard();
+  if (!rows.length) return snCard(co ? "Coaches Poll" : "AP Top 25", `<div class="empty">The poll is not in yet.</div>`);
   const body = rows.map(r => {
     const w = rkWhen(r.ab);
     return `<tr ${r.ab ? `data-team="${esc(r.ab)}"` : ""} class="${r.ab === CFG.fav ? "fav" : ""}">
@@ -4132,10 +4138,10 @@ function rkPollCard() {
       <td>${esc(r.rec)}</td><td>${r.pts == null ? "&ndash;" : r.pts}</td><td>${r.fpv ? r.fpv : ""}</td><td>${rkMove(r)}</td>
       <td class="rk-when${w.live ? " live" : ""}">${esc(w.txt)}</td></tr>`;
   }).join("");
-  const o = S.poll || {};
+  const o = (co ? co.meta : S.poll) || {};
   const others = (o.others || []).length ? `<div class="rk-others"><b>Also receiving votes:</b> ${o.others.slice(0, 18).map(x => esc(x.name) + (x.pts ? " " + x.pts : "")).join(", ")}</div>` : "";
   const dropped = (o.dropped || []).length ? `<div class="rk-others"><b>Dropped out:</b> ${o.dropped.map(esc).join(", ")}</div>` : "";
-  return snCard(o.name || "AP Top 25",
+  return snCard(o.name || (co ? "AFCA Coaches Poll" : "AP Top 25"),
     `<div class="scroll"><table class="rs"><thead><tr><th style="text-align:left">Team</th><th>Rec</th><th>Pts</th><th title="First-place votes">1st</th><th title="Movement from last week">+/-</th><th>This week</th></tr></thead><tbody>${body}</tbody></table></div>${others}${dropped}`,
     "", esc(o.week || (S.week ? "Week " + S.week : "")));
 }
@@ -4181,8 +4187,8 @@ function renderRanks() {
   const v = ["both", "ap", "conf"].includes(S.rkv) ? S.rkv : "both";
   el("#rkWrap").className = "rk-wrap " + v;
   document.querySelectorAll("#rkSeg button").forEach(b => b.classList.toggle("on", b.dataset.rkv === v));
-  el("#rkSub").textContent = `${LG.label} · CFP Top 25, ${S.poll ? S.poll.name : "AP Top 25"} and every FBS conference`;   // v121
-  el("#rkPoll").innerHTML = rkCfpCard() + rkPollCard();   // v121: committee Top 25 above the AP poll
+  el("#rkSub").textContent = `${LG.label} · CFP Top 25, ${S.poll ? S.poll.name : "AP Top 25"}, Coaches Poll and every FBS conference`;   // v121
+  el("#rkPoll").innerHTML = rkCfpCard() + rkPollCard() + (S.coaches ? rkPollCard(S.coaches) : "");   // v121: committee Top 25 above the AP poll; v122: Coaches Poll below it
   const cs = S.cstand;
   if (!cs) { el("#rkConf").innerHTML = snCard("Conferences", `<div class="empty">Loading the conference standings</div>`); return; }
   const seen = {}, order = RK_ORDER.filter(id => cs[id]).concat(Object.keys(cs).filter(id => !RK_ORDER.includes(id)));
